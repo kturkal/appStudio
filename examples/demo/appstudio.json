@@ -1,0 +1,8 @@
+{
+	"screens": [
+		{
+			"name": "Plan detail",
+			"path": "/items/1"
+		}
+	]
+}

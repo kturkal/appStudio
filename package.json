@@ -1,0 +1,12 @@
+{
+	"name": "appstudio-monorepo",
+	"private": true,
+	"type": "module",
+	"license": "Apache-2.0",
+	"workspaces": ["packages/*", "examples/*"],
+	"scripts": {
+		"build": "bun run --filter appstudio build",
+		"dev": "bun run build && bun run --filter demo dev",
+		"test": "bun test packages"
+	}
+}
