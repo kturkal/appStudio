@@ -35,6 +35,20 @@ export interface ElementInfo extends ElementRef {
 	rect: { x: number; y: number; width: number; height: number };
 }
 
+export interface Point {
+	x: number;
+	y: number;
+}
+
+/** A comment pin drawn over the app by the frame agent. */
+export interface PinSpec {
+	id: string;
+	/** Text shown inside the pin, e.g. its number. */
+	label: string;
+	ref: ElementRef;
+	anchor: Point;
+}
+
 export type ChangeKind = 'style' | 'text' | 'note';
 export type ChangeStatus = 'pending' | 'applied' | 'dismissed';
 
@@ -49,15 +63,20 @@ export interface Change {
 	/** CSS property for `style` changes. */
 	property?: string;
 	before?: string;
-	/** New CSS value, new text, or the note itself. */
+	/** New CSS value, new text, or the comment itself. */
 	after: string;
+	/**
+	 * For comments (`note`): where the pin sits inside the element, as fractions
+	 * of its width and height (0,0 = top left; 1,1 = bottom right).
+	 */
+	anchor?: Point;
 	createdAt: string;
 	updatedAt: string;
 	/** Set by the agent when it resolves the change. */
 	resolution?: string;
 }
 
-export type ChangeInput = Pick<Change, 'kind' | 'screen' | 'element' | 'property' | 'before' | 'after'>;
+export type ChangeInput = Pick<Change, 'kind' | 'screen' | 'element' | 'property' | 'before' | 'after' | 'anchor'>;
 
 export interface Screen {
 	name: string;
@@ -72,18 +91,25 @@ export interface ScreensResponse {
 	needsExample: string[];
 }
 
-export type StudioMode = 'design' | 'interact' | 'thumbnail';
+export type StudioMode = 'design' | 'comment' | 'interact' | 'thumbnail';
 
 /** Studio -> frame agent. */
 export type StudioMessage =
 	| { type: 'appstudio:init'; mode: StudioMode }
 	| { type: 'appstudio:apply'; ref: ElementRef; kind: 'style' | 'text'; property?: string; value: string }
 	| { type: 'appstudio:clear'; ref: ElementRef; kind: 'style' | 'text'; property?: string; restore?: string }
-	| { type: 'appstudio:select'; ref: ElementRef | null };
+	| { type: 'appstudio:select'; ref: ElementRef | null }
+	/** The comment pins to show on this screen, and which one has its bubble open. */
+	| { type: 'appstudio:pins'; pins: PinSpec[]; active: string | null };
 
 /** Frame agent -> studio. */
 export type AgentMessage =
 	| { type: 'appstudio:ready'; path: string }
 	| { type: 'appstudio:navigated'; path: string }
 	| { type: 'appstudio:selected'; element: ElementInfo | null }
-	| { type: 'appstudio:text-edited'; element: ElementInfo; before: string; after: string };
+	| { type: 'appstudio:text-edited'; element: ElementInfo; before: string; after: string }
+	/** Comment mode: the designer clicked a spot. `point` is in frame viewport pixels. */
+	| { type: 'appstudio:comment-placed'; element: ElementInfo; anchor: Point; point: Point }
+	| { type: 'appstudio:pin-clicked'; id: string; point: Point }
+	/** The active pin moved (scroll, layout) or went off the page (`null`). */
+	| { type: 'appstudio:pin-moved'; point: Point | null };

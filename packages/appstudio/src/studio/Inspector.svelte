@@ -5,11 +5,8 @@
 		element: ElementInfo;
 		onstyle: (property: string, value: string) => void;
 		ontext: (value: string) => void;
-		onnote: (note: string) => void;
 	}
-	let { element, onstyle, ontext, onnote }: Props = $props();
-
-	let note = $state('');
+	let { element, onstyle, ontext }: Props = $props();
 
 	const GROUPS: { title: string; fields: { label: string; property: string; color?: boolean }[] }[] = [
 		{
@@ -84,12 +81,6 @@
 		const value = (event.currentTarget as HTMLInputElement).value.trim();
 		if (value && value !== element.styles[property]) onstyle(property, value);
 	}
-
-	function addNote(): void {
-		if (!note.trim()) return;
-		onnote(note.trim());
-		note = '';
-	}
 </script>
 
 <div class="inspector">
@@ -146,12 +137,6 @@
 			</div>
 		</section>
 	{/each}
-
-	<section>
-		<h3>Note for the agent</h3>
-		<textarea class="wide" rows="3" bind:value={note} placeholder="e.g. make this a sticky header"></textarea>
-		<button onclick={addNote} disabled={!note.trim()}>Add note</button>
-	</section>
 </div>
 
 <style>
@@ -226,10 +211,5 @@
 		width: 100%;
 		box-sizing: border-box;
 		margin-bottom: 8px;
-		resize: vertical;
-	}
-	button:disabled {
-		opacity: 0.5;
-		cursor: default;
 	}
 </style>

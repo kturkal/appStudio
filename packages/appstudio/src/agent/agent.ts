@@ -2,7 +2,16 @@
 // user's app. It does nothing unless the page is shown inside the studio, where
 // it reports what the designer points at and previews their edits on the live DOM.
 
-import type { AgentMessage, ElementInfo, ElementRef, SourceLoc, StudioMessage, StudioMode } from '../shared/protocol';
+import type {
+	AgentMessage,
+	ElementInfo,
+	ElementRef,
+	PinSpec,
+	Point,
+	SourceLoc,
+	StudioMessage,
+	StudioMode
+} from '../shared/protocol';
 
 /** Computed styles reported for a selected element (the inspector edits these). */
 const STYLE_PROPS = [
@@ -44,6 +53,10 @@ function start(): void {
 	let selected: HTMLElement | null = null;
 	let hovered: HTMLElement | null = null;
 	let editing: { el: HTMLElement; before: string } | null = null;
+	/** Comment pins on this screen. `el` is looked up lazily and again if the element is replaced. */
+	let pins: { spec: PinSpec; el: HTMLElement | null; node: HTMLElement }[] = [];
+	let activePin: string | null = null;
+	let lastActivePoint = '';
 
 	const post = (message: AgentMessage) => window.parent.postMessage(message, location.origin);
 	const currentPath = () => location.pathname + location.search;
@@ -58,13 +71,26 @@ function start(): void {
 		.selected { border: 2px solid #4a9bd6; }
 		.label { position: absolute; left: -2px; bottom: 100%; background: #4a9bd6; color: #fff;
 			font: 600 10px/16px system-ui, sans-serif; padding: 0 5px; border-radius: 3px 3px 0 0; white-space: nowrap; }
-	</style><div class="box hover"></div><div class="box selected"><span class="label"></span></div>`;
+		.pin { position: fixed; left: 0; top: 0; width: 28px; height: 28px; box-sizing: border-box;
+			border: 2px solid #fff; border-radius: 50% 50% 50% 3px; background: #4a9bd6; color: #fff;
+			font: 700 12px/24px system-ui, sans-serif; text-align: center; cursor: pointer; pointer-events: auto;
+			box-shadow: 0 2px 8px rgba(20, 40, 60, 0.35); }
+		.pin.active { background: #1f6fae; box-shadow: 0 0 0 3px rgba(74, 155, 214, 0.45), 0 2px 8px rgba(20, 40, 60, 0.35); }
+	</style><div class="box hover"></div><div class="box selected"><span class="label"></span></div><div class="pins"></div>`;
 	const hoverBox = shadow.querySelector<HTMLElement>('.hover')!;
 	const selectedBox = shadow.querySelector<HTMLElement>('.selected')!;
 	const label = shadow.querySelector<HTMLElement>('.label')!;
+	const pinLayer = shadow.querySelector<HTMLElement>('.pins')!;
+
+	// In comment mode the pointer itself is a comment pin, over every element, until a spot is clicked.
+	// The pin's point (bottom left) is the hotspot.
+	const PIN_CURSOR =
+		`url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='28'%3E%3Cpath d='M3 25V14a11 11 0 1 1 11 11H3Z' fill='%23222b33' stroke='white' stroke-width='2'/%3E%3C/svg%3E") 3 25, crosshair`;
+	const cursorStyle = document.createElement('style');
+	cursorStyle.textContent = `* { cursor: ${PIN_CURSOR} !important; }`;
 
 	const place = (box: HTMLElement, el: HTMLElement | null) => {
-		if (!el || !el.isConnected || mode !== 'design') {
+		if (!el || !el.isConnected) {
 			box.style.display = 'none';
 			return;
 		}
@@ -77,9 +103,52 @@ function start(): void {
 	};
 	const draw = () => {
 		place(hoverBox, hovered && hovered !== selected ? hovered : null);
-		place(selectedBox, selected);
+		place(selectedBox, mode === 'design' ? selected : null);
 		if (selected) label.textContent = selected.tagName.toLowerCase();
+		drawPins();
 		requestAnimationFrame(draw);
+	};
+
+	// ---- Comment pins: each sits at a fixed spot inside its element and follows it ----
+	const pointOf = (el: HTMLElement, anchor: Point): Point => {
+		const r = el.getBoundingClientRect();
+		return { x: r.left + anchor.x * r.width, y: r.top + anchor.y * r.height };
+	};
+	const drawPins = () => {
+		pinLayer.style.display = mode === 'design' || mode === 'comment' ? 'block' : 'none';
+		let activePoint: Point | null = null;
+		for (const pin of pins) {
+			if (!pin.el?.isConnected) pin.el = find(pin.spec.ref);
+			if (!pin.el) {
+				pin.node.style.display = 'none';
+				continue;
+			}
+			const point = pointOf(pin.el, pin.spec.anchor);
+			pin.node.style.display = 'block';
+			// The pin's pointed corner (bottom left) marks the spot.
+			pin.node.style.transform = `translate(${point.x}px, ${point.y - 28}px)`;
+			if (pin.spec.id === activePin) activePoint = point;
+		}
+		// Keep the studio's comment bubble attached to the active pin as the page scrolls.
+		const key = activePoint ? `${Math.round(activePoint.x)},${Math.round(activePoint.y)}` : '';
+		if (activePin && key !== lastActivePoint) post({ type: 'appstudio:pin-moved', point: activePoint });
+		lastActivePoint = key;
+	};
+	const setPins = (specs: PinSpec[], active: string | null) => {
+		pinLayer.replaceChildren();
+		pins = specs.map((spec) => {
+			const node = document.createElement('div');
+			node.className = spec.id === active ? 'pin active' : 'pin';
+			node.textContent = spec.label;
+			node.addEventListener('click', () => {
+				const el = find(spec.ref);
+				if (el) post({ type: 'appstudio:pin-clicked', id: spec.id, point: pointOf(el, spec.anchor) });
+			});
+			pinLayer.appendChild(node);
+			return { spec, el: null, node };
+		});
+		activePin = active;
+		lastActivePoint = '';
 	};
 
 	// ---- Mapping DOM elements to source ----
@@ -155,8 +224,22 @@ function start(): void {
 
 	// ---- Pointer handling: in design mode, clicks select instead of using the app ----
 	const intercept = (event: Event) => {
-		if (mode !== 'design') return;
+		if (mode !== 'design' && mode !== 'comment') return;
 		const target = event.target as Element;
+		// Clicks on the overlay are clicks on comment pins, which handle themselves.
+		if (target === host) return;
+		if (mode === 'comment') {
+			event.preventDefault();
+			event.stopPropagation();
+			const el = event.type === 'click' ? withSource(target) : null;
+			if (el) {
+				const r = el.getBoundingClientRect();
+				const { clientX, clientY } = event as MouseEvent;
+				const anchor = { x: (clientX - r.left) / (r.width || 1), y: (clientY - r.top) / (r.height || 1) };
+				post({ type: 'appstudio:comment-placed', element: describe(el), anchor, point: { x: clientX, y: clientY } });
+			}
+			return;
+		}
 		if (editing && editing.el.contains(target)) return;
 		event.preventDefault();
 		event.stopPropagation();
@@ -178,7 +261,7 @@ function start(): void {
 	document.addEventListener(
 		'mousemove',
 		(event) => {
-			hovered = mode === 'design' && !editing ? withSource(event.target as Element) : null;
+			hovered = (mode === 'design' || mode === 'comment') && !editing ? withSource(event.target as Element) : null;
 		},
 		true
 	);
@@ -213,6 +296,10 @@ function start(): void {
 				selected = hovered = null;
 			}
 			document.documentElement.style.cursor = mode === 'design' ? 'default' : '';
+			if (mode === 'comment') document.head.appendChild(cursorStyle);
+			else cursorStyle.remove();
+		} else if (message.type === 'appstudio:pins') {
+			setPins(message.pins, message.active);
 		} else if (message.type === 'appstudio:select') {
 			selected = message.ref ? find(message.ref) : null;
 			selected?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });

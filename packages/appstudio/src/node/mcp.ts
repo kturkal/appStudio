@@ -18,7 +18,9 @@ Workflow:
    existing classes, design tokens and style blocks over inline styles.
 3. If scope is "component", the element lives in a shared component and the edit affects every use.
    Change the component only if that is clearly intended; otherwise add a prop or variant, or ask.
-4. Call resolve_changes with the ids you handled. The studio then drops its preview and shows the real code.`;
+4. A change of kind "note" is a comment the designer pinned on an element, e.g. "add more drop shadow".
+   Treat it as an instruction about that element (and the spot it is pinned at) and make the change.
+5. Call resolve_changes with the ids you handled. The studio then drops its preview and shows the real code.`;
 
 interface JsonRpcRequest {
 	jsonrpc: '2.0';
@@ -48,7 +50,7 @@ function describe(change: Change): Record<string, unknown> {
 			? `Set ${change.property} to "${change.after}" (was "${change.before}")`
 			: change.kind === 'text'
 				? `Change text to "${change.after}" (was "${change.before}")`
-				: `Note from the designer: ${change.after}`;
+				: `Comment from the designer: ${change.after}`;
 	return {
 		id: change.id,
 		status: change.status,
@@ -65,8 +67,15 @@ function describe(change: Change): Record<string, unknown> {
 		scope: element.scope,
 		instance: `${element.index + 1} of ${element.sameSourceCount} rendered from this source location`,
 		screen: change.screen,
+		pinnedAt: change.anchor ? describeAnchor(change.anchor) : undefined,
 		resolution: change.resolution
 	};
+}
+
+/** Say where a comment pin sits inside its element, in words an agent can act on. */
+function describeAnchor(anchor: { x: number; y: number }): string {
+	const percent = (n: number) => `${Math.round(Math.min(1, Math.max(0, n)) * 100)}%`;
+	return `${percent(anchor.x)} from the left and ${percent(anchor.y)} from the top of the element`;
 }
 
 function tools(ctx: McpContext): Tool[] {

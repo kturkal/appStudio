@@ -70,6 +70,11 @@ export function appStudio(options: AppStudioOptions = {}): Plugin {
 						input.element.source.file = projectRelative(root, input.element.source.file);
 						return send(res, 200, { change: changes.record(input) });
 					}
+					if (route === '/api/changes/update' && req.method === 'POST') {
+						const { id, after } = (await readJson(req)) as { id: string; after: string };
+						const change = changes.update(id, after);
+						return change ? send(res, 200, { change }) : send(res, 404, { error: 'No pending change with that id' });
+					}
 					if (route === '/api/changes/resolve' && req.method === 'POST') {
 						const { ids, status } = (await readJson(req)) as { ids: string[]; status: 'applied' | 'dismissed' };
 						return send(res, 200, { resolved: changes.resolve(ids, status) });

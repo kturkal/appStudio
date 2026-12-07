@@ -19,6 +19,7 @@ async function call<T>(path: string, method = 'GET', body?: unknown): Promise<T>
 export const api = {
 	changes: () => call<Change[]>('/changes'),
 	record: (input: ChangeInput) => call<{ change: Change | null }>('/changes', 'POST', input),
+	update: (id: string, after: string) => call<{ change: Change }>('/changes/update', 'POST', { id, after }),
 	resolve: (ids: string[], status: 'applied' | 'dismissed') => call('/changes/resolve', 'POST', { ids, status }),
 	clearResolved: () => call('/changes/clear-resolved', 'POST', {}),
 	screens: () => call<ScreensResponse>('/screens'),

@@ -2,7 +2,7 @@
 	import '@fontsource-variable/bitcount-grid-double/full.css';
 	import Design from './Design.svelte';
 	import Screens from './Screens.svelte';
-	import { DEVICES } from './devices';
+	import { DEVICES, DEVICE_GROUPS } from './devices';
 	import { applyTheme, refreshChanges, rememberLocation, studio, type Theme } from './state.svelte';
 
 	const THEMES: { id: Theme; label: string }[] = [
@@ -39,8 +39,12 @@
 		<label class="device">
 			Device
 			<select bind:value={studio.device}>
-				{#each DEVICES as device (device.id)}
-					<option value={device.id}>{device.name} ({device.width}×{device.height})</option>
+				{#each DEVICE_GROUPS as group (group)}
+					<optgroup label={group}>
+						{#each DEVICES.filter((d) => d.group === group) as device (device.id)}
+							<option value={device.id}>{device.name} ({device.width}×{device.height})</option>
+						{/each}
+					</optgroup>
 				{/each}
 			</select>
 		</label>

@@ -5,6 +5,7 @@ Design your app inside its own dev server. Your AI coding agent turns the edits 
 appStudio is a Vite plugin. It adds a studio at `/__appstudio/` on your dev server with two pages:
 
 - **Design** shows your running app in a phone frame. Click any element to select it, change its type, spacing, size and colors, or double-click text to rewrite it. Edits are previewed live and recorded as pending changes.
+- **Comment** mode on the Design page lets you pin a note for your agent on any spot in the app, such as "add more drop shadow" on a button. Pins are numbered and stay attached to their element.
 - **Screens** shows every route of your app side by side as live frames. Click one to design it.
 
 Each change records the source file and line of the element it touched. A coding agent (Claude Code, Cursor, or anything that speaks MCP) reads the pending changes from the dev server, edits the real source, and marks them applied. Hot reload then replaces the preview with the real code.

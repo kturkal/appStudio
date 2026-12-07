@@ -63,6 +63,16 @@ export class ChangeLog {
 		return change;
 	}
 
+	/** Reword a pending change (used to edit a comment). */
+	update(id: string, after: string): Change | undefined {
+		const change = this.#changes.find((c) => c.id === id && c.status === 'pending');
+		if (!change) return undefined;
+		change.after = after;
+		change.updatedAt = new Date().toISOString();
+		this.#save();
+		return change;
+	}
+
 	/** Mark changes resolved. Returns the ids that were found. */
 	resolve(ids: string[], status: Exclude<ChangeStatus, 'pending'>, resolution?: string): string[] {
 		const found: string[] = [];

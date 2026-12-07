@@ -87,3 +87,21 @@ test('an agent can list and resolve changes over MCP', () => {
 	expect(call('list_changes', {})).toEqual([]);
 	expect(handleMcpBody({ jsonrpc: '2.0', method: 'notifications/initialized' }, ctx)).toBeUndefined();
 });
+
+test('a pinned comment reaches the agent with its text and position, and can be reworded', () => {
+	const root = project();
+	const changes = new ChangeLog(join(root, '.appstudio/changes.json'));
+	const ctx = { changes, screens: new Screens(root, join(root, 'src/routes')), origin: () => 'http://localhost:5173' };
+	const comment = changes.record({ kind: 'note', screen: '/', element, after: 'add shadow', anchor: { x: 0.25, y: 0.5 } })!;
+	changes.update(comment.id, 'add more drop shadow');
+
+	const reply = handleMcpBody(
+		{ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_changes', arguments: {} } },
+		ctx
+	) as any;
+	expect(JSON.parse(reply.result.content[0].text)[0]).toMatchObject({
+		kind: 'note',
+		summary: 'Comment from the designer: add more drop shadow',
+		pinnedAt: '25% from the left and 50% from the top of the element'
+	});
+});
