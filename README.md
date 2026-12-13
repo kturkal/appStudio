@@ -10,7 +10,7 @@ appStudio is a Vite plugin. It adds a studio at `/__appstudio/` on your dev serv
 
 Each change records the source file and line of the element it touched. A coding agent (Claude Code, Cursor, or anything that speaks MCP) reads the pending changes from the dev server, edits the real source, and marks them applied. Hot reload then replaces the preview with the real code.
 
-Status: early. SvelteKit (Svelte 5) only, local dev server only.
+Status: early. Svelte 5 only (SvelteKit, or plain Svelte on Vite), local dev server only.
 
 ## Try the demo
 
@@ -40,6 +40,14 @@ claude mcp add --transport http appstudio http://localhost:5173/__appstudio/mcp
 ```
 
 The plugin only runs under `vite dev`. It adds nothing to production builds.
+
+### Plain Svelte on Vite (no SvelteKit)
+
+There are no file routes to discover, so list your screens in `appstudio.json` (or add them from the Screens page), and tell the plugin which files are screens so that everything else is flagged as a shared component:
+
+```ts
+plugins: [appStudio({ screenFiles: ['src/routes', 'src/App.svelte'] }), svelte()];
+```
 
 ## How it works
 

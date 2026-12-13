@@ -162,7 +162,9 @@
 	header {
 		display: flex;
 		align-items: center;
-		gap: 20px;
+		/* In a narrow window the device picker shrinks first; only then do the controls wrap. */
+		flex-wrap: wrap;
+		gap: 6px 12px;
 		padding: 8px 14px;
 		background: var(--panel) var(--grain);
 		border-bottom: 1px solid var(--line);
@@ -230,6 +232,15 @@
 		align-items: center;
 		gap: 8px;
 		color: var(--muted);
+		/* A small basis, so a narrow header shrinks the picker before wrapping to a second row. */
+		flex: 1 1 90px;
+		max-width: 340px;
+		min-width: 90px;
+	}
+	.device select {
+		flex: 1;
+		min-width: 0;
+		text-overflow: ellipsis;
 	}
 	main {
 		flex: 1;

@@ -1,3 +1,4 @@
+import { existsSync, readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +11,13 @@ import { Screens } from './screens.js';
 export interface AppStudioOptions {
 	/** Directory holding the SvelteKit routes, relative to the project root. Default `src/routes`. */
 	routes?: string;
+	/**
+	 * For apps that do not use SvelteKit's file routes: project-relative files or
+	 * folders whose elements belong to one screen, e.g. `['src/routes', 'src/App.svelte']`.
+	 * Elements written anywhere else are flagged as shared components. SvelteKit's
+	 * `+page`, `+layout` and `+error` files always count as screens.
+	 */
+	screenFiles?: string[];
 }
 
 const PREFIX = '/__appstudio';
@@ -21,8 +29,11 @@ export function appStudio(options: AppStudioOptions = {}): Plugin {
 	return {
 		name: 'appstudio',
 		apply: 'serve',
-		config() {
-			return { server: { fs: { allow: [PACKAGE_ROOT] } } };
+		config(config) {
+			// Setting `fs.allow` replaces Vite's default (the project's workspace root),
+			// which a plain Vite app relies on, so list that root here as well.
+			const root = resolve(config.root ?? process.cwd());
+			return { server: { fs: { allow: [workspaceRoot(root), PACKAGE_ROOT] } } };
 		},
 		configureServer(server) {
 			const root = server.config.root;
@@ -32,7 +43,11 @@ export function appStudio(options: AppStudioOptions = {}): Plugin {
 			);
 			const screens = new Screens(root, join(root, options.routes ?? 'src/routes'));
 			const fsUrl = (file: string) => `${base}/@fs${join(PACKAGE_ROOT, file)}`;
-			const agentTag = `<script type="module" src="${fsUrl('src/agent/agent.ts')}"></script>`;
+			// The frame agent runs in the browser, so it gets its settings from a global.
+			const agentSettings = JSON.stringify({ screenFiles: options.screenFiles ?? [] }).replace(/</g, '\\u003c');
+			const agentTag =
+				`<script>window.__APPSTUDIO__=${agentSettings}</script>` +
+				`<script type="module" src="${fsUrl('src/agent/agent.ts')}"></script>`;
 			const origin = () => server.resolvedUrls?.local[0]?.replace(/\/$/, '') ?? 'http://localhost:5173';
 
 			server.middlewares.use(async (req, res, next) => {
@@ -101,6 +116,19 @@ export function appStudio(options: AppStudioOptions = {}): Plugin {
 			printUrl(server, base);
 		}
 	};
+}
+
+/** The nearest folder at or above `root` that declares workspaces; `root` itself if there is none. */
+export function workspaceRoot(root: string): string {
+	for (let dir = root; ; dir = dirname(dir)) {
+		if (existsSync(join(dir, 'pnpm-workspace.yaml'))) return dir;
+		try {
+			if (JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')).workspaces) return dir;
+		} catch {
+			// No package.json here, or not valid JSON: keep looking upward.
+		}
+		if (dirname(dir) === dir) return root;
+	}
 }
 
 function printUrl(server: ViteDevServer, base: string): void {

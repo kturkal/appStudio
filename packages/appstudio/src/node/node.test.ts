@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import type { ChangeInput } from '../shared/protocol';
 import { ChangeLog } from './changes';
 import { handleMcpBody } from './mcp';
+import { workspaceRoot } from './plugin';
 import { Screens, matchesRoute, routeIdFromSegments } from './screens';
 
 const element = {
@@ -104,4 +105,14 @@ test('a pinned comment reaches the agent with its text and position, and can be 
 		summary: 'Comment from the designer: add more drop shadow',
 		pinnedAt: '25% from the left and 50% from the top of the element'
 	});
+});
+
+test('the workspace root is the nearest folder that declares workspaces, else the project itself', () => {
+	const root = mkdtempSync(join(tmpdir(), 'appstudio-'));
+	const app = join(root, 'apps/web');
+	mkdirSync(app, { recursive: true });
+	writeFileSync(join(app, 'package.json'), '{}');
+	expect(workspaceRoot(app)).toBe(app);
+	writeFileSync(join(root, 'package.json'), '{"workspaces":["apps/*"]}');
+	expect(workspaceRoot(app)).toBe(root);
 });

@@ -13,6 +13,22 @@ import type {
 	StudioMode
 } from '../shared/protocol';
 
+/** Settings the plugin writes into the page ahead of this script. */
+const SCREEN_FILES: string[] = (
+	(window as { __APPSTUDIO__?: { screenFiles?: string[] } }).__APPSTUDIO__?.screenFiles ?? []
+).map((entry) => entry.replace(/^\.?\//, '').replace(/\/$/, ''));
+
+/**
+ * Is this source file one screen's own file (as opposed to a shared component)?
+ * SvelteKit route files always are; other apps list theirs in `screenFiles`.
+ * Svelte reports absolute or project-relative paths, so match on path segments.
+ */
+const isScreenFile = (path: string, screenFiles: string[] = SCREEN_FILES): boolean => {
+	if (/^\+(page|layout|error)(@.*)?\.svelte$/.test(path.split('/').pop() ?? '')) return true;
+	const padded = '/' + path.replace(/^\.?\//, '');
+	return screenFiles.some((entry) => padded.endsWith('/' + entry) || padded.includes('/' + entry + '/'));
+};
+
 /** Computed styles reported for a selected element (the inspector edits these). */
 const STYLE_PROPS = [
 	'color',
@@ -191,7 +207,6 @@ function start(): void {
 		const siblings = siblingsFromSource(source);
 		const computed = getComputedStyle(el);
 		const rect = el.getBoundingClientRect();
-		const file = source.file.split('/').pop() ?? '';
 		return {
 			source,
 			index: Math.max(0, siblings.indexOf(el)),
@@ -200,7 +215,7 @@ function start(): void {
 			text: ownText(el),
 			selector: selectorOf(el),
 			sameSourceCount: siblings.length,
-			scope: /^\+(page|layout|error)(@.*)?\.svelte$/.test(file) ? 'route' : 'component',
+			scope: isScreenFile(source.file) ? 'route' : 'component',
 			styles: Object.fromEntries(STYLE_PROPS.map((p) => [p, computed.getPropertyValue(p)])),
 			rect: { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
 		};

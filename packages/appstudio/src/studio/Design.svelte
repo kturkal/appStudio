@@ -26,14 +26,39 @@
 	/** Height of the path bar above the device, and the breathing room kept around the device. */
 	const BAR = 52;
 	const MARGIN = 48;
-	/** Shrink the device to fit the stage; never enlarge it. */
-	const scale = $derived(
-		Math.min(
-			1,
-			(stageHeight - BAR - MARGIN * 2) / (device.height + 24),
-			(stageWidth - MARGIN * 2) / (device.width + 24)
-		) || 1
-	);
+	/** The least room left at the device's sides once the window is too narrow for the full margin. */
+	const MIN_SIDE_MARGIN = 12;
+	/** Widths of the side panels when they sit beside the device (see the grid below). */
+	const CHANGES_WIDTH = 280;
+	const INSPECT_WIDTH = 300;
+	/** Below this width the two panels stack in one column beneath the device. */
+	const SINGLE_COLUMN_BELOW = 560;
+
+	/** How large the device can be drawn in a stage of this size; never enlarged, never vanishing. */
+	const scaleFor = (width: number, height: number, sideMargin: number): number =>
+		Math.max(
+			0.1,
+			Math.min(
+				1,
+				(height - BAR - MARGIN * 2) / (device.height + 24),
+				(width - sideMargin * 2) / (device.width + 24)
+			)
+		) || 1;
+
+	let designWidth = $state(0);
+	let designHeight = $state(0);
+	/**
+	 * The device's size comes first. A side panel stays beside the device only
+	 * while that costs the device nothing; otherwise it moves beneath, where the
+	 * page scrolls to reach it. The Changes panel goes first, then the inspector.
+	 */
+	const layout = $derived.by((): 'beside' | 'inspector-beside' | 'beneath' => {
+		const largest = scaleFor(designWidth, designHeight, MIN_SIDE_MARGIN) - 0.001;
+		if (scaleFor(designWidth - CHANGES_WIDTH - INSPECT_WIDTH, designHeight, MARGIN) >= largest) return 'beside';
+		if (scaleFor(designWidth - INSPECT_WIDTH, designHeight, MARGIN) >= largest) return 'inspector-beside';
+		return 'beneath';
+	});
+	const scale = $derived(scaleFor(stageWidth, stageHeight, MIN_SIDE_MARGIN));
 	const pending = $derived(studio.changes.filter((c) => c.status === 'pending'));
 	const resolved = $derived(studio.changes.filter((c) => c.status !== 'pending'));
 	const comments = $derived(pending.filter((c) => c.kind === 'note'));
@@ -239,7 +264,8 @@
 
 <svelte:window {onmessage} onpointerdown={clickAway} />
 
-<div class="design">
+<div class="design" bind:clientWidth={designWidth} bind:clientHeight={designHeight}>
+<div class="panes {layout}" class:single={layout === 'beneath' && designWidth < SINGLE_COLUMN_BELOW}>
 	<aside class="changes">
 		<h2>Changes <span class="muted">{pending.length} pending</span></h2>
 		{#if pending.length === 0}
@@ -350,6 +376,7 @@
 			</p>
 		{/if}
 	</aside>
+</div>
 
 	{#if bubble}
 		<form class="bubble" style:left="{bubble.left}px" style:top="{bubble.top}px" onsubmit={saveComment}>
@@ -400,20 +427,67 @@
 </div>
 
 <style>
+	/* Measured to choose the layout; it never scrolls, so its size is stable. */
 	.design {
+		height: 100%;
+		overflow: hidden;
+	}
+	.panes {
 		display: grid;
 		grid-template-columns: 280px 1fr 300px;
+		grid-template-areas: 'changes stage inspect';
 		height: 100%;
+	}
+	/* Narrower windows: the device keeps the full height and all the width it
+	   can use, and the panels that no longer fit beside it sit beneath. */
+	.panes.inspector-beside {
+		grid-template-columns: 1fr 300px;
+		grid-template-rows: 100% max-content;
+		grid-template-areas:
+			'stage inspect'
+			'changes changes';
+		overflow-y: auto;
+	}
+	.panes.beneath {
+		grid-template-columns: 1fr 1fr;
+		grid-template-rows: 100% max-content;
+		grid-template-areas:
+			'stage stage'
+			'changes inspect';
+		overflow-y: auto;
+	}
+	.panes.beneath.single {
+		grid-template-columns: 1fr;
+		grid-template-rows: 100% max-content max-content;
+		grid-template-areas:
+			'stage'
+			'changes'
+			'inspect';
 	}
 	aside {
 		background: var(--panel) var(--grain);
 		overflow-y: auto;
+		min-height: 0;
 	}
 	.changes {
+		grid-area: changes;
 		border-right: 1px solid var(--line);
 	}
 	.inspect {
+		grid-area: inspect;
 		border-left: 1px solid var(--line);
+	}
+	.inspector-beside .changes,
+	.beneath aside {
+		overflow-y: visible;
+		border-top: 1px solid var(--line);
+	}
+	.inspector-beside .changes,
+	.single .changes {
+		border-right: none;
+	}
+	.beneath .inspect {
+		border-left: none;
 	}
 	h2 {
 		display: flex;
@@ -495,6 +569,7 @@
 	}
 
 	.stage {
+		grid-area: stage;
 		display: flex;
 		flex-direction: column;
 		align-items: center;
